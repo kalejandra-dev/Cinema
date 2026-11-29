@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ movie.title }}{% endblock %}
+{% block content %}
+<section class="form-card">
+  <h1>Edit movie</h1>
+  <p class="meta">{{ movie.title }} — update metadata, poster, three screenshots and trailer.</p>
+  <form action="{{ url_for('admin.edit_movie_post', movie_id=movie.id) }}" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% include "admin/_movie_fields.html" %}
+    <button class="btn btn-block" type="submit">Save changes</button>
+  </form>
+  <p class="form-footer"><a href="{{ url_for('admin.manage_movies') }}">&larr; Back to movies</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,76 @@
+{# Shared by Add Movie and Edit Movie. The edit view passes a Movie as `movie`. #}
+{% set editing = movie is defined and movie is not none %}
+
+<label for="title">Title</label>
+<input id="title" name="title" type="text" maxlength="200"
+       value="{{ movie.title if editing else '' }}" required>
+
+<label for="genre">Genre</label>
+<input id="genre" name="genre" type="text" maxlength="100"
+       value="{{ movie.genre if editing else '' }}">
+
+<label for="duration">Duration (min)</label>
+<input id="duration" name="duration" type="number" min="1" max="600"
+       value="{{ movie.duration if editing else '' }}" required>
+
+{% set age = movie.age_rating if editing else 'G' %}
+<label for="age_rating">Age rating</label>
+<select id="age_rating" name="age_rating">
+  {% for rating in ['G', 'PG', 'PG-13', 'R', 'NC-17', 'NR', 'TP', '7', '12', '16', '18'] %}
+    <option value="{{ rating }}" {% if age == rating %}selected{% endif %}>{{ rating }}</option>
+  {% endfor %}
+  {% if age not in ['G', 'PG', 'PG-13', 'R', 'NC-17', 'NR', 'TP', '7', '12', '16', '18'] %}
+    <option value="{{ age }}" selected>{{ age }}</option>
+  {% endif %}
+</select>
+
+<label for="poster">Poster (image, max 2 MiB)</label>
+{% if editing and movie.poster_data %}
+  <p class="meta">Current poster:</p>
+  <img src="{{ url_for('main.movie_poster', movie_id=movie.id) }}"
+       alt="Current poster for {{ movie.title }}"
+       style="width: 90px; max-width: 100%; border-radius: 6px;">
+{% endif %}
+<input id="poster" name="poster" type="file" accept="image/*">
+<p class="meta">Leave empty to keep the current poster when editing.</p>
+
+<p class="field-title">Movie carousel — up to 3 screenshots</p>
+<p class="meta">Use landscape JPEG, PNG or WebP images, max 2 MiB each. Recommended aspect ratio: 16:9. Empty slots are allowed.</p>
+{% for position in range(1, 4) %}
+  {% set existing = (movie.stills | selectattr('position', 'equalto', position) | first | default(none)) if editing else none %}
+  <label for="still_{{ position }}">Screenshot {{ position }}</label>
+  {% if existing %}
+    <img src="{{ url_for('main.movie_still', movie_id=movie.id, position=position) }}"
+         alt="Existing screenshot {{ position }}"
+         style="display:block; width:220px; max-width:100%; aspect-ratio:16/9; object-fit:cover; margin:5px 0; border-radius:6px;">
+    <label class="checkbox">
+      <input type="checkbox" name="remove_still_{{ position }}" value="1">
+      Remove existing screenshot {{ position }}
+    </label>
+  {% endif %}
+  <input id="still_{{ position }}" name="still_{{ position }}" type="file" accept="image/jpeg,image/png,image/webp">
+  <p class="meta">{{ 'Upload a replacement or leave empty to keep it.' if existing else 'Optional.' }}</p>
+{% endfor %}
+
+<label for="release_date">Release date (optional)</label>
+<input id="release_date" name="release_date" type="date"
+       value="{{ movie.release_date.isoformat() if editing and movie.release_date else '' }}">
+
+<label for="synopsis">Synopsis</label>
+<textarea id="synopsis" name="synopsis" rows="4" maxlength="2000">{{ movie.synopsis if editing else '' }}</textarea>
+
+<label for="director">Director</label>
+<input id="director" name="director" type="text" maxlength="200"
+       value="{{ (movie.director or '') if editing else '' }}"
+       placeholder="e.g. Matt Reeves">
+
+<label for="cast_members">Main cast</label>
+<textarea id="cast_members" name="cast_members" rows="3" maxlength="1000"
+          placeholder="e.g. Robert Pattinson, Zoë Kravitz, Paul Dano">{{ (movie.cast_members or '') if editing else '' }}</textarea>
+<p class="meta">Separate performers with commas.</p>
+
+<label for="trailer_url">Official trailer (YouTube URL)</label>
+<input id="trailer_url" name="trailer_url" type="url" maxlength="500"
+       value="{{ 'https://www.youtube.com/watch?v=' ~ movie.trailer_youtube_id if editing and movie.trailer_youtube_id else '' }}"
+       placeholder="https://www.youtube.com/watch?v=...">
+<p class="meta">HTTPS YouTube or youtu.be link. Leave empty for no trailer.</p>

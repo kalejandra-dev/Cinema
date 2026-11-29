@@ -5,53 +5,55 @@
 <div class="admin-layout">
   <section class="panel">
     <h2>Movies</h2>
+    <form action="{{ url_for('admin.manage_movies') }}" method="get">
+      <label for="movie_search">Find a movie</label>
+      <input id="movie_search" type="search" name="q" value="{{ q }}" placeholder="Search by title">
+      <button type="submit" class="btn btn-secondary">Search</button>
+      {% if q %}<a href="{{ url_for('admin.manage_movies') }}">Clear</a>{% endif %}
+    </form>
+    <p class="meta">{{ total_movies }} matching movies · Page {{ page }} of {{ total_pages }}</p>
     <table class="table">
-      <thead><tr><th>Title</th><th>Genre</th><th>Duration</th><th>Age</th><th>Release</th><th>Poster</th><th></th></tr></thead>
+      <thead><tr><th>Title</th><th>Genre</th><th>Duration</th><th>Release date</th><th>Actions</th></tr></thead>
       <tbody>
         {% for m in movies %}
-        <tr>
-          <td><a href="{{ url_for('main.movie_detail', movie_id=m.id) }}">{{ m.title }}</a></td>
-          <td>{{ m.genre }}</td>
-          <td>{{ m.duration }} min</td>
-          <td><span class="tag">{{ m.age_rating }}</span></td>
-          <td>{{ m.release_date.strftime('%d/%m/%Y') if m.release_date else "—" }}</td>
-          <td>{{ "Yes" if m.poster_data else "No" }}</td>
-          <td class="actions">
-            <form action="{{ url_for('admin.delete_movie', movie_id=m.id) }}" method="post"
-                  onsubmit="return confirm('Delete this movie?');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="btn btn-small btn-danger" type="submit">Delete</button>
-            </form>
-          </td>
-        </tr>
+          <tr>
+            <td><a href="{{ url_for('main.movie_detail', movie_id=m.id) }}">{{ m.title }}</a></td>
+            <td>{{ m.genre }}</td>
+            <td>{{ m.duration }} min</td>
+            <td>{{ m.release_date.strftime('%d/%m/%Y') if m.release_date else '—' }}</td>
+            <td class="actions">
+              <a class="btn btn-small btn-secondary" href="{{ url_for('admin.edit_movie', movie_id=m.id) }}">Edit</a>
+              <form action="{{ url_for('admin.delete_movie', movie_id=m.id) }}" method="post"
+                    onsubmit="return confirm('Delete this movie?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
         {% else %}
-        <tr><td colspan="7" class="empty">No movies yet.</td></tr>
+          <tr><td colspan="5" class="empty">No matching movies.</td></tr>
         {% endfor %}
       </tbody>
     </table>
+    {% if total_pages > 1 %}
+      <p class="form-footer">
+        {% if page > 1 %}
+          <a class="btn btn-small btn-secondary" href="{{ url_for('admin.manage_movies', page=page-1, q=q) }}">Previous</a>
+        {% endif %}
+        Page {{ page }} of {{ total_pages }}
+        {% if page < total_pages %}
+          <a class="btn btn-small btn-secondary" href="{{ url_for('admin.manage_movies', page=page+1, q=q) }}">Next</a>
+        {% endif %}
+      </p>
+    {% endif %}
   </section>
 
   <section class="panel">
     <h2>Add movie</h2>
     <form action="{{ url_for('admin.new_movie') }}" method="post" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label for="title">Title</label>
-      <input id="title" name="title" type="text" required>
-      <label for="genre">Genre</label>
-      <input id="genre" name="genre" type="text">
-      <label for="duration">Duration (min)</label>
-      <input id="duration" name="duration" type="number" min="1" required>
-      <label for="age_rating">Age rating</label>
-      <select id="age_rating" name="age_rating">
-        <option>G</option><option>PG</option><option>PG-13</option><option>R</option>
-      </select>
-      <label for="poster">Poster (image, max 2 MiB)</label>
-      <input id="poster" name="poster" type="file" accept="image/*">
-      <label for="release_date">Release date (optional · if it's in the future, the movie goes to "Coming soon")</label>
-      <input id="release_date" name="release_date" type="date">
-      <label for="synopsis">Synopsis</label>
-      <textarea id="synopsis" name="synopsis" rows="4"></textarea>
-      <button type="submit" class="btn btn-block">Save</button>
+      {% include "admin/_movie_fields.html" %}
+      <button class="btn btn-block" type="submit">Add movie</button>
     </form>
   </section>
 </div>
