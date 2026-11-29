@@ -1,10 +1,12 @@
 import datetime
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from . import db
-from .model import Movie, Screen, Showtime, FoodItem, FoodCategory, Package, PackageItem
+from .model import Movie, Screen, Showtime, Booking, FoodItem, FoodCategory, Package, PackageItem
 from .auth import admin_required
 
 bp = Blueprint("admin", __name__)
@@ -105,15 +107,93 @@ def delete_movie(movie_id):
 @bp.route("/showtimes")
 @admin_required
 def manage_showtimes():
-    showtimes = db.session.scalars(
-        db.select(Showtime).order_by(Showtime.date, Showtime.time)
-    ).all()
-    movies = db.session.scalars(db.select(Movie).order_by(Movie.title)).all()
-    screens = db.session.scalars(db.select(Screen).order_by(Screen.name)).all()
-    return render_template("admin/manage_showtimes.html",
-                           showtimes=showtimes, movies=movies, screens=screens,
-                           today=datetime.date.today().isoformat())
+    """Show a single date, optionally one screen, with server-side pagination."""
+    today = datetime.date.today()
 
+    try:
+        selected_date = datetime.date.fromisoformat(
+            request.args.get("date", today.isoformat())
+        )
+    except (TypeError, ValueError):
+        selected_date = today
+
+    screens = db.session.scalars(
+        db.select(Screen).order_by(Screen.name)
+    ).all()
+    screen_id = request.args.get("screen_id", type=int)
+    if screen_id not in {screen.id for screen in screens}:
+        screen_id = None
+
+    filters = [Showtime.date == selected_date]
+    if screen_id is not None:
+        filters.append(Showtime.screen_id == screen_id)
+
+    total_showtimes = db.session.scalar(
+        db.select(func.count(Showtime.id)).where(*filters)
+    ) or 0
+
+    page_size = 30
+    total_pages = max(1, (total_showtimes + page_size - 1) // page_size)
+    requested_page = request.args.get("page", default=1, type=int) or 1
+    page = max(1, min(requested_page, total_pages))
+
+    showtimes = db.session.scalars(
+        db.select(Showtime)
+        .where(*filters)
+        .options(selectinload(Showtime.movie), selectinload(Showtime.screen))
+        .order_by(Showtime.time, Showtime.screen_id, Showtime.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    # Count seats booked without loading all Booking objects per screening.
+    booked_by_showtime = {}
+    if showtimes:
+        rows = db.session.execute(
+            db.select(Booking.showtime_id, func.sum(Booking.num_seats))
+            .where(Booking.showtime_id.in_([s.id for s in showtimes]))
+            .group_by(Booking.showtime_id)
+        ).all()
+        booked_by_showtime = {showtime_id: int(count) for showtime_id, count in rows}
+
+    has_movies = db.session.scalar(db.select(Movie.id).limit(1)) is not None
+
+    return render_template(
+        "admin/manage_showtimes.html",
+        showtimes=showtimes,
+        screens=screens,
+        booked_by_showtime=booked_by_showtime,
+        total_showtimes=total_showtimes,
+        total_pages=total_pages,
+        page=page,
+        has_movies=has_movies,
+        selected_date=selected_date,
+        selected_screen_id=screen_id,
+        previous_date=selected_date - datetime.timedelta(days=1),
+        next_date=selected_date + datetime.timedelta(days=1),
+        today=today.isoformat(),
+        new_showtime_date=max(today, selected_date).isoformat(),
+    )
+
+
+@bp.route("/movies/search")
+@admin_required
+def search_movies():
+    """Return at most 10 matching movie titles for the Add Showtime selector."""
+    term = request.args.get("q", "").strip()[:80]
+    if len(term) < 2:
+        return jsonify(movies=[])
+
+    movies = db.session.execute(
+        db.select(Movie.id, Movie.title, Movie.duration)
+        .where(Movie.title.ilike(f"%{term}%"))
+        .order_by(Movie.title)
+        .limit(10)
+    ).all()
+    return jsonify(movies=[
+        {"id": movie_id, "title": title, "duration": duration}
+        for movie_id, title, duration in movies
+    ])
 
 def overlapping_showtime(screen, movie, date, time):
     """Return a showtime in the same screen that overlaps with the new one, or None."""
@@ -132,47 +212,64 @@ def overlapping_showtime(screen, movie, date, time):
 @bp.route("/showtimes/new", methods=["POST"])
 @admin_required
 def new_showtime():
-    movie_id = request.form.get("movie_id", type=int)
+    """Create a screening and return to the date/screen being edited."""
+    chosen_date = request.form.get("date", "")
     screen_id = request.form.get("screen_id", type=int)
+    return_screen_id = request.form.get("return_screen_id", type=int)
+    back_url = url_for(
+        "admin.manage_showtimes",
+        date=chosen_date or datetime.date.today().isoformat(),
+        screen_id=return_screen_id,
+    )
+
+    movie_id = request.form.get("movie_id", type=int)
     movie = db.session.get(Movie, movie_id) if movie_id else None
     screen = db.session.get(Screen, screen_id) if screen_id else None
     try:
-        date = datetime.date.fromisoformat(request.form.get("date", ""))
+        date = datetime.date.fromisoformat(chosen_date)
         time = datetime.time.fromisoformat(request.form.get("time", ""))
-    except ValueError:
+    except (TypeError, ValueError):
         date = time = None
+
     if not movie or not screen or not date or not time:
         flash("Please choose a movie, a screen, a date and a time.")
-        return redirect(url_for("admin.manage_showtimes"))
+        return redirect(back_url)
+
     if datetime.datetime.combine(date, time) <= datetime.datetime.now():
         flash("The showtime must be in the future.")
-        return redirect(url_for("admin.manage_showtimes"))
+        return redirect(back_url)
 
     other = overlapping_showtime(screen, movie, date, time)
     if other:
         flash(f"{screen.name} is busy then: '{other.movie.title}' "
               f"starts at {other.time.strftime('%H:%M')}.")
-        return redirect(url_for("admin.manage_showtimes"))
+        return redirect(back_url)
 
     db.session.add(Showtime(movie=movie, screen=screen, date=date, time=time))
     db.session.commit()
     flash(f"Showtime added: '{movie.title}' on {date.strftime('%d/%m/%Y')} "
           f"at {time.strftime('%H:%M')}.")
-    return redirect(url_for("admin.manage_showtimes"))
-
+    return redirect(back_url)
 
 @bp.route("/showtimes/<int:showtime_id>/delete", methods=["POST"])
 @admin_required
 def delete_showtime(showtime_id):
     showtime = db.get_or_404(Showtime, showtime_id)
+    screen_filter = request.form.get("return_screen_id", type=int)
+    back_url = url_for(
+        "admin.manage_showtimes",
+        date=showtime.date.isoformat(),
+        screen_id=screen_filter,
+    )
+
     if showtime.bookings:
         flash("This showtime already has bookings, it can't be deleted.")
-        return redirect(url_for("admin.manage_showtimes"))
+        return redirect(back_url)
+
     db.session.delete(showtime)
     db.session.commit()
     flash("Showtime deleted.")
-    return redirect(url_for("admin.manage_showtimes"))
-
+    return redirect(back_url)
 
 # ====== Food & drinks ======
 
