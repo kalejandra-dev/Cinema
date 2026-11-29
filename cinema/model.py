@@ -7,6 +7,7 @@ import flask_login
 
 from sqlalchemy import String, ForeignKey, Enum, Numeric, DateTime, func, UniqueConstraint, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.dialects.mysql import MEDIUMBLOB
 
 from . import db
 
@@ -38,6 +39,17 @@ class Movie(db.Model):
     # Premiere date. If it is in the future, the movie is shown in "Coming soon"
     release_date: Mapped[Optional[datetime.date]] = mapped_column()
 
+    # Optional movie-page presentation metadata.
+    director: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    cast_members: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    trailer_youtube_id: Mapped[Optional[str]] = mapped_column(String(11), nullable=True)
+
+    stills: Mapped[list["MovieStill"]] = relationship(
+        back_populates="movie",
+        cascade="all, delete-orphan",
+        order_by="MovieStill.position",
+    )
+
     showtimes: Mapped[list["Showtime"]] = relationship(
         back_populates="movie"
     )
@@ -45,6 +57,29 @@ class Movie(db.Model):
     @property
     def is_coming_soon(self):
         return self.release_date is not None and self.release_date > datetime.date.today()
+
+class MovieStill(db.Model):
+    """Up to three film stills, stored as separate database images."""
+
+    __tablename__ = "movie_still"
+    __table_args__ = (
+        UniqueConstraint("movie_id", "position", name="uq_movie_still_position"),
+    )
+
+    MAX_STILL_SIZE = 2 * 1024 * 1024
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    movie_id: Mapped[int] = mapped_column(ForeignKey("movie.id"))
+    position: Mapped[int] = mapped_column()
+    image_mime_type: Mapped[str] = mapped_column(String(128))
+    image_data: Mapped[bytes] = mapped_column(
+        LargeBinary(MAX_STILL_SIZE)
+        .with_variant(MEDIUMBLOB(), "mysql")
+        .with_variant(MEDIUMBLOB(), "mariadb")
+    )
+
+    movie: Mapped["Movie"] = relationship(back_populates="stills")
+
 
 class Screen(db.Model):
 

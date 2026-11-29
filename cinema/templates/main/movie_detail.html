@@ -1,16 +1,110 @@
 {% extends "base.html" %}
 {% block title %}{{ movie.title }}{% endblock %}
 {% block content %}
-<section class="movie-detail">
-  {% with extra_class = "poster-large" %}{% include "_poster.html" %}{% endwith %}
+
+{#
+  Cinematic movie detail page.
+  Uses the existing Movie.stills relationship and main.movie_still image route.
+  All booking/showtime markup below remains compatible with showtimes.js.
+#}
+
+{% set stills = movie.stills | sort(attribute='position') | list %}
+
+{% if stills %}
+<section class="movie-cinema-hero" aria-label="Film images from {{ movie.title }}" data-movie-carousel>
+  <div class="movie-cinema-hero-images">
+    {% for still in stills %}
+    <div class="movie-cinema-hero-slide{% if loop.first %} is-active{% endif %}"
+         data-movie-slide
+         {% if not loop.first %}hidden{% endif %}>
+      <img
+        src="{{ url_for('main.movie_still', movie_id=movie.id, position=still.position) }}"
+        alt="{{ movie.title }} — cinematic still {{ loop.index }}"
+        {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+      >
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="movie-cinema-hero-shade" aria-hidden="true"></div>
+
+  <div class="movie-cinema-hero-caption">
+    <span class="movie-cinema-hero-eyebrow"></span>
+    <h1>{{ movie.title }}</h1>
+  </div>
+
+  {% if stills | length > 1 %}
+    <button class="movie-cinema-hero-arrow movie-cinema-hero-prev"
+            type="button" data-movie-prev aria-label="Previous film image">&#10094;</button>
+    <button class="movie-cinema-hero-arrow movie-cinema-hero-next"
+            type="button" data-movie-next aria-label="Next film image">&#10095;</button>
+    <div class="movie-cinema-hero-dots" role="group" aria-label="Choose film image">
+      {% for still in stills %}
+        <button type="button"
+                class="movie-cinema-hero-dot{% if loop.first %} is-active{% endif %}"
+                data-movie-dot="{{ loop.index0 }}"
+                aria-label="Show film image {{ loop.index }}"
+                aria-pressed="{{ 'true' if loop.first else 'false' }}"></button>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="movie-detail movie-detail-cinematic" data-movie-detail>
+
+  {# Poster stays as-is until clicked; only then do we load YouTube. #}
+  <div class="movie-poster-trailer" {% if movie.trailer_youtube_id %}data-youtube-id="{{ movie.trailer_youtube_id }}"{% endif %}>
+    {% if movie.trailer_youtube_id %}
+      <button type="button" class="movie-poster-trailer-trigger"
+              data-movie-trailer-open aria-label="Play trailer for {{ movie.title }}">
+        {% if movie.poster_data %}
+        <img class="poster poster-large"
+             src="{{ url_for('main.movie_poster', movie_id=movie.id) }}"
+             alt="{{ movie.title }} movie poster" loading="lazy">
+        {% else %}
+        <span class="poster poster-large poster-placeholder"><span>{{ movie.title }}</span></span>
+        {% endif %}
+        <span class="movie-poster-play-icon" aria-hidden="true">&#9654;</span>
+        <span class="movie-poster-play-label">WATCH TRAILER</span>
+      </button>
+      <div class="movie-trailer-player" data-movie-trailer-player hidden>
+        <div class="movie-trailer-topbar">
+          <span>{{ movie.title }} — Trailer</span>
+          <button type="button" data-movie-trailer-close aria-label="Close trailer and restore poster">&#10005; Close</button>
+        </div>
+        <div class="movie-trailer-video" data-movie-trailer-video></div>
+      </div>
+    {% else %}
+      {% with extra_class = "poster-large" %}{% include "_poster.html" %}{% endwith %}
+    {% endif %}
+  </div>
+
   <div class="movie-info">
     <h1>{{ movie.title }}</h1>
     <p class="meta">{{ movie.genre }} · {{ movie.duration }} min · <span class="tag">{{ movie.age_rating }}</span></p>
-    <p>{{ movie.synopsis }}</p>
+    <p class="movie-synopsis">{{ movie.synopsis }}</p>
+
+    {% if movie.director or movie.cast_members %}
+    <div class="movie-credits" aria-label="Film credits">
+      {% if movie.director %}
+      <div class="movie-credit">
+        <span class="movie-credit-label">DIRECTOR</span>
+        <span class="movie-credit-value">{{ movie.director }}</span>
+      </div>
+      {% endif %}
+      {% if movie.cast_members %}
+      <div class="movie-credit">
+        <span class="movie-credit-label">STARRING</span>
+        <span class="movie-credit-value">{{ movie.cast_members }}</span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
 
     <h2>Showtimes</h2>
     {% if days %}
-    {# Links work without JavaScript; showtimes.js loads the day with fetch instead #}
+    {# Links work without JavaScript; showtimes.js loads the day with fetch instead. #}
     <nav class="day-tabs" aria-label="Choose a day">
       {% for day, label in days %}
       <a class="day-tab{% if day == selected_day %} is-active{% endif %}"
@@ -42,5 +136,7 @@
     {% endif %}
   </div>
 </section>
+
 <script src="{{ url_for('static', filename='showtimes.js') }}"></script>
+<script src="{{ url_for('static', filename='movie_detail.js') }}" defer></script>
 {% endblock %}

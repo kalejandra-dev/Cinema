@@ -1,4 +1,6 @@
 import datetime
+import re
+from urllib.parse import urlparse, parse_qs
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
@@ -6,7 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
 from . import db
-from .model import Movie, Screen, Showtime, Booking, FoodItem, FoodCategory, Package, PackageItem
+from .model import Movie, MovieStill, Screen, Showtime, Booking, FoodItem, FoodCategory, Package, PackageItem
 from .auth import admin_required
 
 bp = Blueprint("admin", __name__)
@@ -28,6 +30,102 @@ def read_image(field, max_size):
         return None, None, "The file must be an image."
     return data, upload.content_type, None
 
+
+YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def parse_youtube_trailer(value):
+    """Accept only YouTube URLs and save a validated 11-character video ID."""
+    value = value.strip()
+    if not value:
+        return None
+    try:
+        parsed = urlparse(value)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "https":
+            return False
+        if host in ("youtube.com", "www.youtube.com", "m.youtube.com"):
+            if parsed.path == "/watch":
+                ident = parse_qs(parsed.query).get("v", [""])[0]
+            elif parsed.path.startswith(("/embed/", "/shorts/")):
+                ident = parsed.path.split("/")[2]
+            else:
+                return False
+        elif host in ("youtu.be", "www.youtu.be"):
+            ident = parsed.path.strip("/").split("/")[0]
+        else:
+            return False
+    except (ValueError, IndexError):
+        return False
+    return ident if YOUTUBE_ID.fullmatch(ident or "") else False
+
+
+def read_movie_fields(form):
+    """Return validated movie metadata, or an error string."""
+    title = form.get("title", "").strip()
+    genre = form.get("genre", "").strip()
+    synopsis = form.get("synopsis", "").strip()
+    age_rating = form.get("age_rating", "").strip()
+    director = form.get("director", "").strip()
+    cast_members = form.get("cast_members", "").strip()
+    trailer_id = parse_youtube_trailer(form.get("trailer_url", ""))
+    try:
+        duration = int(form.get("duration", ""))
+        release_date = (datetime.date.fromisoformat(form["release_date"])
+                        if form.get("release_date") else None)
+    except (TypeError, ValueError):
+        return None, "Enter a valid duration and release date."
+    if not (title and len(title) <= 200 and 0 < duration <= 600):
+        return None, "Enter a movie title and a duration between 1 and 600 minutes."
+    if (len(genre) > 100 or len(synopsis) > 2000 or len(age_rating) > 20
+            or len(director) > 200 or len(cast_members) > 1000):
+        return None, "One of the movie details is too long."
+    if trailer_id is False:
+        return None, "Use an HTTPS YouTube watch, short, or embed URL for the trailer."
+    return {
+        "title": title, "genre": genre, "synopsis": synopsis,
+        "age_rating": age_rating, "duration": duration,
+        "release_date": release_date, "director": director or None,
+        "cast_members": cast_members or None,
+        "trailer_youtube_id": trailer_id,
+    }, None
+
+
+def read_movie_stills():
+    """Validate all three uploaded stills BEFORE modifying any database objects.
+
+    Returns position -> (bytes, MIME) for provided files, or a validation error.
+    """
+    stills = {}
+    for position in range(1, 4):
+        upload = request.files.get(f"still_{position}")
+        if not upload or not upload.filename:
+            continue
+        mime = upload.mimetype
+        if mime not in ("image/jpeg", "image/png", "image/webp"):
+            return None, f"Screenshot {position}: use JPEG, PNG or WebP."
+        data = upload.read(MovieStill.MAX_STILL_SIZE + 1)
+        if len(data) > MovieStill.MAX_STILL_SIZE:
+            return None, f"Screenshot {position}: image exceeds 2 MiB."
+        is_jpeg = mime == "image/jpeg" and data.startswith(b"\xff\xd8\xff")
+        is_png = mime == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n")
+        is_webp = mime == "image/webp" and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        if not (is_jpeg or is_png or is_webp):
+            return None, f"Screenshot {position}: the file is not a valid {mime} image."
+        stills[position] = (data, mime)
+    return stills, None
+
+
+def read_movie_poster():
+    """Validate an optional poster with the existing upload size limit."""
+    upload = request.files.get("poster")
+    if not upload or not upload.filename:
+        return None, None
+    data, mime, error = read_image("poster", Movie.MAX_POSTER_SIZE)
+    if error:
+        return None, error
+    return (data, mime), None
+
 # The blueprint is registered with url_prefix="/admin" in __init__.py,
 # so "/movies" here is /admin/movies in the browser.
 
@@ -37,56 +135,112 @@ def read_image(field, max_size):
 @bp.route("/movies")
 @admin_required
 def manage_movies():
-    movies = db.session.scalars(db.select(Movie).order_by(Movie.title)).all()
-    return render_template("admin/manage_movies.html", movies=movies)
+    q = request.args.get("q", "").strip()[:80]
+    movie_query = db.select(Movie)
+    if q:
+        movie_query = movie_query.where(Movie.title.ilike(f"%{q}%"))
+    total_movies = db.session.scalar(
+        db.select(func.count()).select_from(movie_query.subquery())
+    ) or 0
+    per_page = 20
+    total_pages = max(1, (total_movies + per_page - 1) // per_page)
+    page = max(1, min(request.args.get("page", default=1, type=int) or 1, total_pages))
+    movies = db.session.scalars(
+        movie_query.order_by(Movie.title, Movie.id)
+        .offset((page - 1) * per_page).limit(per_page)
+    ).all()
+    return render_template(
+        "admin/manage_movies.html", movies=movies, q=q, page=page,
+        total_pages=total_pages, total_movies=total_movies,
+    )
 
 
 @bp.route("/movies/new", methods=["POST"])
 @admin_required
 def new_movie():
-    title = request.form.get("title", "").strip()
-    try:
-        duration = int(request.form.get("duration", ""))
-    except ValueError:
-        duration = 0
-    if not title or duration <= 0:
-        flash("A title and a valid duration are required.")
+    data, error = read_movie_fields(request.form)
+    if error:
+        flash(error)
         return redirect(url_for("admin.manage_movies"))
 
-    release_date = None
-    if request.form.get("release_date"):
-        try:
-            release_date = datetime.date.fromisoformat(request.form["release_date"])
-        except ValueError:
-            flash("The release date is not valid.")
-            return redirect(url_for("admin.manage_movies"))
+    stills, error = read_movie_stills()
+    if error:
+        flash(error)
+        return redirect(url_for("admin.manage_movies"))
 
-    movie = Movie(
-        title=title,
-        genre=request.form.get("genre", "").strip(),
-        duration=duration,
-        age_rating=request.form.get("age_rating", ""),
-        synopsis=request.form.get("synopsis", "").strip(),
-        release_date=release_date,
-    )
+    poster, error = read_movie_poster()
+    if error:
+        flash(error)
+        return redirect(url_for("admin.manage_movies"))
 
-    # Optional poster, stored in the database (like the profile picture in lab 5)
-    poster = request.files.get("poster")
-    if poster and poster.filename:
-        data = poster.read()
-        if len(data) > Movie.MAX_POSTER_SIZE:
-            flash("The poster is too big (max 2 MiB).")
-            return redirect(url_for("admin.manage_movies"))
-        if not poster.content_type.startswith("image/"):
-            flash("The poster must be an image.")
-            return redirect(url_for("admin.manage_movies"))
-        movie.poster_data = data
-        movie.poster_mime_type = poster.content_type
+    movie = Movie(**data)
+    if poster is not None:
+        movie.poster_data, movie.poster_mime_type = poster
+    for position, (image_data, image_mime_type) in stills.items():
+        movie.stills.append(MovieStill(
+            position=position,
+            image_data=image_data,
+            image_mime_type=image_mime_type,
+        ))
 
     db.session.add(movie)
     db.session.commit()
     flash(f"Movie '{movie.title}' added.")
     return redirect(url_for("admin.manage_movies"))
+
+
+@bp.route("/movies/<int:movie_id>/edit")
+@admin_required
+def edit_movie(movie_id):
+    movie = db.get_or_404(Movie, movie_id)
+    return render_template("admin/edit_movie.html", movie=movie)
+
+
+@bp.route("/movies/<int:movie_id>/edit", methods=["POST"])
+@admin_required
+def edit_movie_post(movie_id):
+    movie = db.get_or_404(Movie, movie_id)
+    back_url = url_for("admin.edit_movie", movie_id=movie.id)
+
+    data, error = read_movie_fields(request.form)
+    if error:
+        flash(error)
+        return redirect(back_url)
+    stills, error = read_movie_stills()
+    if error:
+        flash(error)
+        return redirect(back_url)
+    poster, error = read_movie_poster()
+    if error:
+        flash(error)
+        return redirect(back_url)
+
+    for field, value in data.items():
+        setattr(movie, field, value)
+    if poster is not None:
+        movie.poster_data, movie.poster_mime_type = poster
+
+    # Replace or remove each still independently. Upload takes precedence over remove.
+    existing = {still.position: still for still in movie.stills}
+    for position in range(1, 4):
+        old = existing.get(position)
+        if position in stills:
+            image_data, image_mime_type = stills[position]
+            if old:
+                old.image_data = image_data
+                old.image_mime_type = image_mime_type
+            else:
+                movie.stills.append(MovieStill(
+                    position=position,
+                    image_data=image_data,
+                    image_mime_type=image_mime_type,
+                ))
+        elif request.form.get(f"remove_still_{position}") and old:
+            movie.stills.remove(old)
+
+    db.session.commit()
+    flash(f"Movie '{movie.title}' updated.")
+    return redirect(back_url)
 
 
 @bp.route("/movies/<int:movie_id>/delete", methods=["POST"])

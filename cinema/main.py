@@ -14,7 +14,7 @@ from . import db
 from .auth import customer_required
 from .mail import send_booking_confirmation
 from .model import (
-    Movie, Showtime, Booking, BookedSeat, BookingItem, BookingPackage,
+    Movie, MovieStill, Showtime, Booking, BookedSeat, BookingItem, BookingPackage,
     FoodItem, FoodCategory, Package, TicketPrice,
 )
 
@@ -66,7 +66,6 @@ def package_price_for(package, price_per_seat):
     A deal with tickets adds those tickets at this screening's weekday rate.
     """
     return package.price + price_per_seat * package.ticket_quantity
-
 
 def taken_seats(showtime):
     """Labels of the seats already booked for a showtime, e.g. {"A1", "C5"}."""
@@ -241,50 +240,14 @@ def coming_soon():
     return render_template("main/coming_soon.html", movies=movies)
 
 
-
 @bp.route("/snacks")
 def snacks():
-    """Public snack menu, including ticket deals with starting prices."""
-
-    food = db.session.scalars(
-        db.select(FoodItem)
-    ).all()
-
-    packages = db.session.scalars(
-        db.select(Package)
-    ).all()
-
+    """Public snacks menu (prices only, booking happens in booking_snacks)."""
+    food = db.session.scalars(db.select(FoodItem)).all()
+    packages = db.session.scalars(db.select(Package)).all()
     sections, combos, deals = snack_menu(food, packages)
-
-    # Find the cheapest ticket price in the weekly schedule.
-    prices = db.session.scalars(
-        db.select(TicketPrice.price)
-        .where(TicketPrice.day_of_week.between(0, 6))
-    ).all()
-
-    minimum_ticket_price = min(
-        prices,
-        default=Decimal("8.00")
-    )
-
-    # The public page shows "From €X".
-    # The actual booking price depends on the selected showtime.
-    starting_deal_prices = {
-        deal.id: package_price_for(
-            deal,
-            minimum_ticket_price
-        )
-        for deal in deals
-    }
-
-    return render_template(
-        "main/snacks.html",
-        sections=sections,
-        combos=combos,
-        deals=deals,
-        starting_deal_prices=starting_deal_prices,
-    )
-
+    return render_template("main/snacks.html",
+                           sections=sections, combos=combos, deals=deals)
 
 
 @bp.route("/food/<int:food_id>/image")
@@ -394,6 +357,22 @@ def taken_seats_json(showtime_id):
     return jsonify(taken=sorted_seats(taken_seats(showtime)))
 
 
+@bp.route("/movie/<int:movie_id>/still/<int:position>")
+def movie_still(movie_id, position):
+    """Serve one of the three movie stills stored in MariaDB/SQLite."""
+    if position not in (1, 2, 3):
+        abort(404)
+    still = db.session.scalar(
+        db.select(MovieStill).where(
+            MovieStill.movie_id == movie_id,
+            MovieStill.position == position,
+        )
+    )
+    if not still:
+        abort(404)
+    return still.image_data, 200, {"Content-Type": still.image_mime_type}
+
+
 @bp.route("/movie/<int:movie_id>/poster")
 def movie_poster(movie_id):
     movie = db.get_or_404(Movie, movie_id)
@@ -424,7 +403,6 @@ def booking(showtime_id):
     return render_template("main/booking.html", showtime=showtime,
                            price_per_seat=ticket_price_for(showtime),
                            taken=taken_seats(showtime), selected=selected)
-
 
 
 
@@ -496,8 +474,6 @@ def booking_food(showtime_id):
         packages_total=packages_total,
         booking_total=booking_total,
     )
-
-
 
 
 @bp.route("/booking/<int:showtime_id>/snacks", methods=["GET", "POST"])
@@ -579,9 +555,6 @@ def booking_snacks(showtime_id):
         price_per_seat=price_per_seat,
         package_prices=package_prices,
     )
-
-
-
 
 
 @bp.route("/booking/<int:showtime_id>/confirm", methods=["POST"])
@@ -675,7 +648,6 @@ def confirm_booking(showtime_id):
     elif email_sent is False:
         flash("We couldn't send the confirmation email, but your booking is saved.")
     return redirect(url_for("main.my_bookings"))
-
 
 
 @bp.route("/my_bookings")
