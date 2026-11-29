@@ -1,61 +1,245 @@
 {% extends "base.html" %}
 {% block title %}Manage showtimes{% endblock %}
 {% block content %}
+
 <h1>Manage showtimes</h1>
+
+<style>
+  /* Local styles only: no animations or new CSS dependencies. */
+  .showtime-day-links { display: flex; gap: .6rem; justify-content: space-between; flex-wrap: wrap; margin: 1rem 0; }
+  .showtime-date-heading { margin-top: 1.25rem; }
+  .showtime-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
+  .showtime-movie-search { position: relative; }
+  .showtime-movie-results:not([hidden]) {
+    display: block; position: absolute; z-index: 20; width: 100%;
+    max-height: 240px; overflow-y: auto; background: #20232f;
+    border: 1px solid #525565; border-radius: 6px;
+  }
+  .showtime-movie-result {
+    display: block; width: 100%; text-align: left; padding: .7rem;
+    border: 0; background: transparent; color: white; cursor: pointer;
+    font: inherit;
+  }
+  .showtime-movie-result:hover, .showtime-movie-result:focus { background: #333747; }
+  .showtime-movie-empty { padding: .7rem; }
+</style>
+
 <div class="admin-layout">
+
   <section class="panel">
     <h2>Scheduled showtimes</h2>
+
+    <form method="get" action="{{ url_for('admin.manage_showtimes') }}">
+      <label for="filter_date">Date</label>
+      <input id="filter_date" name="date" type="date"
+             value="{{ selected_date.isoformat() }}" required>
+
+      <label for="filter_screen">Screen</label>
+      <select id="filter_screen" name="screen_id">
+        <option value="">All screens</option>
+        {% for sc in screens %}
+          <option value="{{ sc.id }}"
+            {% if selected_screen_id == sc.id %}selected{% endif %}>
+            {{ sc.name }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <button type="submit" class="btn btn-block">Show screenings</button>
+    </form>
+
+    <div class="showtime-day-links">
+      <a class="btn btn-small btn-secondary"
+         href="{{ url_for('admin.manage_showtimes', date=previous_date.isoformat(), screen_id=selected_screen_id) }}">
+         &larr; Previous day
+      </a>
+      <a class="btn btn-small btn-secondary"
+         href="{{ url_for('admin.manage_showtimes', screen_id=selected_screen_id) }}">
+         Today
+      </a>
+      <a class="btn btn-small btn-secondary"
+         href="{{ url_for('admin.manage_showtimes', date=next_date.isoformat(), screen_id=selected_screen_id) }}">
+         Next day &rarr;
+      </a>
+    </div>
+
+    <h3 class="showtime-date-heading">{{ selected_date.strftime('%A, %d %B %Y') }}</h3>
+    <p class="meta">{{ total_showtimes }} screening{{ '' if total_showtimes == 1 else 's' }}</p>
+
     <table class="table">
-      <thead><tr><th>Movie</th><th>Screen</th><th>Date</th><th>Time</th><th>Booked</th><th></th></tr></thead>
+      <thead>
+        <tr>
+          <th>Movie</th>
+          <th>Screen</th>
+          <th>Time</th>
+          <th>Booked</th>
+          <th></th>
+        </tr>
+      </thead>
       <tbody>
         {% for s in showtimes %}
         <tr>
           <td>{{ s.movie.title }}</td>
           <td>{{ s.screen.name }}</td>
-          <td>{{ s.date.strftime('%d/%m/%Y') }}</td>
           <td>{{ s.time.strftime('%H:%M') }}</td>
-          <td>{{ s.bookings | sum(attribute='num_seats') }} / {{ s.screen.capacity }}</td>
+          <td>{{ booked_by_showtime.get(s.id, 0) }} / {{ s.screen.capacity }}</td>
           <td class="actions">
-            <form action="{{ url_for('admin.delete_showtime', showtime_id=s.id) }}" method="post"
-                  onsubmit="return confirm('Delete this showtime?');">
+            <form action="{{ url_for('admin.delete_showtime', showtime_id=s.id) }}"
+                  method="post" onsubmit="return confirm('Delete this showtime?');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="btn btn-small btn-danger" type="submit">Delete</button>
+              <input type="hidden" name="return_screen_id" value="{{ selected_screen_id or '' }}">
+              <button type="submit" class="btn btn-small btn-danger">Delete</button>
             </form>
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="empty">No showtimes yet.</td></tr>
+        <tr><td colspan="5" class="empty">No screenings scheduled for this date.</td></tr>
         {% endfor %}
       </tbody>
     </table>
+
+    {% if total_pages > 1 %}
+      <div class="showtime-pagination">
+        {% if page > 1 %}
+          <a class="btn btn-small btn-secondary"
+             href="{{ url_for('admin.manage_showtimes', date=selected_date.isoformat(), screen_id=selected_screen_id, page=page-1) }}">
+            &larr; Previous page
+          </a>
+        {% else %}
+          <span></span>
+        {% endif %}
+
+        <span class="meta">Page {{ page }} of {{ total_pages }}</span>
+
+        {% if page < total_pages %}
+          <a class="btn btn-small btn-secondary"
+             href="{{ url_for('admin.manage_showtimes', date=selected_date.isoformat(), screen_id=selected_screen_id, page=page+1) }}">
+            Next page &rarr;
+          </a>
+        {% else %}
+          <span></span>
+        {% endif %}
+      </div>
+    {% endif %}
   </section>
 
   <section class="panel">
     <h2>New showtime</h2>
-    {% if movies and screens %}
-    <form action="{{ url_for('admin.new_showtime') }}" method="post">
+    {% if has_movies and screens %}
+    <form id="new-showtime-form" action="{{ url_for('admin.new_showtime') }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label for="movie_id">Movie</label>
-      <select id="movie_id" name="movie_id" required>
-        {% for m in movies %}
-          <option value="{{ m.id }}">{{ m.title }} ({{ m.duration }} min)</option>
-        {% endfor %}
-      </select>
+      <input type="hidden" name="return_screen_id" value="{{ selected_screen_id or '' }}">
+
+      <label for="movie-search">Movie</label>
+      <div class="showtime-movie-search">
+        <input id="movie-search" type="search"
+               autocomplete="off" placeholder="Type at least 2 letters..."
+               data-search-url="{{ url_for('admin.search_movies') }}" required>
+        <input id="movie_id" name="movie_id" type="hidden" value="">
+        <div id="movie-search-results" class="showtime-movie-results" hidden></div>
+      </div>
+      <p class="meta">Choose a movie from the search results.</p>
+
       <label for="screen_id">Screen</label>
       <select id="screen_id" name="screen_id" required>
         {% for sc in screens %}
-          <option value="{{ sc.id }}">{{ sc.name }} ({{ sc.capacity }} seats)</option>
+          <option value="{{ sc.id }}"
+                  {% if selected_screen_id == sc.id %}selected{% endif %}>
+            {{ sc.name }} ({{ sc.capacity }} seats)
+          </option>
         {% endfor %}
       </select>
+
       <label for="date">Date</label>
-      <input id="date" name="date" type="date" min="{{ today }}" required>
+      <input id="date" name="date" type="date" min="{{ today }}"
+             value="{{ new_showtime_date }}" required>
+
       <label for="time">Time</label>
       <input id="time" name="time" type="time" required>
+
       <button type="submit" class="btn btn-block">Save</button>
     </form>
     {% else %}
-    <p class="empty">Add a movie first{% if not screens %} (and there must be at least one screen){% endif %}.</p>
+      <p class="empty">Add a movie first{% if not screens %} (and at least one screen){% endif %}.</p>
     {% endif %}
   </section>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('new-showtime-form');
+  if (!form) return;
+
+  const search = document.getElementById('movie-search');
+  const movieId = document.getElementById('movie_id');
+  const results = document.getElementById('movie-search-results');
+  let debounceTimer;
+  let latestRequest = 0;
+
+  function clearResults() {
+    results.replaceChildren();
+    results.hidden = true;
+  }
+
+  search.addEventListener('input', () => {
+    movieId.value = '';
+    search.setCustomValidity('');
+    clearResults();
+    clearTimeout(debounceTimer);
+    const query = search.value.trim();
+    const requestId = ++latestRequest;
+    if (query.length < 2) return;
+
+    debounceTimer = setTimeout(async () => {
+      try {
+        const url = `${search.dataset.searchUrl}?q=${encodeURIComponent(query)}`;
+        const response = await fetch(url, { credentials: 'same-origin' });
+        if (!response.ok) throw new Error('Could not search movies');
+        const data = await response.json();
+        if (requestId !== latestRequest) return;
+        clearResults();
+
+        if (!data.movies.length) {
+          const empty = document.createElement('div');
+          empty.className = 'showtime-movie-empty';
+          empty.textContent = 'No movies found';
+          results.appendChild(empty);
+        }
+
+        for (const movie of data.movies) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'showtime-movie-result';
+          button.textContent = `${movie.title} (${movie.duration} min)`;
+          button.addEventListener('click', () => {
+            movieId.value = String(movie.id);
+            search.value = button.textContent;
+            search.setCustomValidity('');
+            ++latestRequest;
+            clearResults();
+          });
+          results.appendChild(button);
+        }
+        results.hidden = false;
+      } catch (error) {
+        if (requestId !== latestRequest) return;
+        clearResults();
+      }
+    }, 250);
+  });
+
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.showtime-movie-search')) clearResults();
+  });
+
+  form.addEventListener('submit', event => {
+    if (!movieId.value) {
+      event.preventDefault();
+      search.setCustomValidity('Select a movie from the search results.');
+      search.reportValidity();
+    }
+  });
+});
+</script>
+
 {% endblock %}
