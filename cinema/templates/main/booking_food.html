@@ -85,7 +85,7 @@ Food &amp; drinks · {{ showtime.movie.title }}
       type="hidden"
       name="package_{{ package.id }}"
       value="{{ cart['packages'].get(package.id | string, 0) }}"
-      data-package-price="{{ package.price }}"
+      data-package-price="{{ package_prices[package.id] }}"
       data-tickets="{{ package.ticket_quantity }}"
     >
 
@@ -131,7 +131,8 @@ Food &amp; drinks · {{ showtime.movie.title }}
 
     <div class="summary">
 
-      <!-- SEATS -->
+
+      <!-- SELECTED SEATS -->
 
       <p>
         Seats:
@@ -139,51 +140,108 @@ Food &amp; drinks · {{ showtime.movie.title }}
       </p>
 
 
-      <!-- TICKETS -->
+      <!-- TICKET PRICE FOR THIS SCREENING -->
 
-      <p>
-        Tickets:
-        <span id="seats-total">
-          {{ "%.2f" | format(tickets_total) }}
-        </span> €
+      <p class="meta">
+        Ticket price:
+        {{ "%.2f" | format(price_per_seat) }} €
+        per seat
       </p>
 
 
-      <!-- SELECTED SNACKS -->
+      <!-- TICKETS NOT COVERED BY DEALS -->
+
+      {% set included_tickets = namespace(count=0) %}
+
+      {% for package, quantity in selected_packages %}
+        {% set included_tickets.count =
+          included_tickets.count
+          + package.ticket_quantity * quantity %}
+      {% endfor %}
+
+      {% if included_tickets.count > 0 %}
+
+        <p>
+          Tickets included in deals:
+          <strong>{{ included_tickets.count }}</strong>
+        </p>
+
+        <p>
+          Other tickets:
+          <span id="seats-total">
+            {{ "%.2f" | format(tickets_total) }}
+          </span> €
+        </p>
+
+      {% else %}
+
+        <p>
+          Tickets:
+          <span id="seats-total">
+            {{ "%.2f" | format(tickets_total) }}
+          </span> €
+        </p>
+
+      {% endif %}
+
+
+
+      <!-- SELECTED SNACKS AND DEALS -->
 
       {% if selected_food or selected_packages %}
 
         <hr>
 
-        <h3>Your Snacks</h3>
+        <h3>Your Order</h3>
 
 
-        <!-- SELECTED COMBOS AND DEALS -->
+        <!-- SELECTED COMBOS AND TICKET DEALS -->
 
         {% for package, quantity in selected_packages %}
 
           <p>
-            {{ package.name }} × {{ quantity }}
+            <strong>
+              {{ package.name }} × {{ quantity }}
+            </strong>
             <br>
 
+            {% if package.ticket_quantity > 0 %}
+
+              <span class="meta">
+                Includes
+                {{ package.ticket_quantity * quantity }}
+                movie ticket{{ 's' if package.ticket_quantity * quantity != 1 else '' }}
+                + food and drinks
+              </span>
+
+              <br>
+
+            {% endif %}
+
             <span class="meta">
-              {{ "%.2f" | format(package.price * quantity) }} €
+              {{ "%.2f" | format(
+                package_prices[package.id] * quantity
+              ) }} €
             </span>
           </p>
 
         {% endfor %}
 
 
-        <!-- SELECTED INDIVIDUAL ITEMS -->
+        <!-- SELECTED INDIVIDUAL FOOD -->
 
         {% for item, quantity in selected_food %}
 
           <p>
-            {{ item.name }} × {{ quantity }}
+            <strong>
+              {{ item.name }} × {{ quantity }}
+            </strong>
             <br>
 
             <span class="meta">
-              {{ "%.2f" | format(item.price * quantity) }} €
+              {{ "%.2f" | format(
+                item.price * quantity
+              ) }} €
             </span>
           </p>
 
@@ -194,30 +252,32 @@ Food &amp; drinks · {{ showtime.movie.title }}
       {% else %}
 
         <p class="meta">
-          No snacks selected.
+          No food or deals selected.
         </p>
 
       {% endif %}
 
 
-      <!-- TOTALS -->
+
+      <!-- SUBTOTALS -->
 
       <p>
-        Packages:
+        Combos &amp; Deals:
         <span id="packages-total">
           {{ "%.2f" | format(packages_total) }}
         </span> €
       </p>
 
       <p>
-        Food &amp; drinks:
+        Individual Food &amp; Drinks:
         <span id="food-total">
           {{ "%.2f" | format(food_total) }}
         </span> €
       </p>
 
 
-      <!-- PACKAGE VALIDATION -->
+
+      <!-- PACKAGE TICKET VALIDATION -->
 
       <p
         id="package-warning"
@@ -226,7 +286,8 @@ Food &amp; drinks · {{ showtime.movie.title }}
       ></p>
 
 
-      <!-- FINAL PRICE -->
+
+      <!-- FINAL BOOKING TOTAL -->
 
       <p>
         Total:
@@ -240,6 +301,7 @@ Food &amp; drinks · {{ showtime.movie.title }}
       </p>
 
 
+
       <!-- CONFIRM BOOKING -->
 
       <button
@@ -251,13 +313,16 @@ Food &amp; drinks · {{ showtime.movie.title }}
       </button>
 
 
+
       <!-- CHANGE SEATS -->
 
       <p class="form-footer">
 
-        <a href="{{ url_for('main.booking',
-                            showtime_id=showtime.id,
-                            seats=seats) }}">
+        <a href="{{ url_for(
+          'main.booking',
+          showtime_id=showtime.id,
+          seats=seats
+        ) }}">
           &larr; Change seats
         </a>
 
@@ -270,10 +335,12 @@ Food &amp; drinks · {{ showtime.movie.title }}
 </form>
 
 
+
 <!-- EXISTING BOOKING CALCULATIONS -->
 
-<script src="{{ url_for('static',
-                         filename='booking_food.js') }}">
-</script>
+<script src="{{ url_for(
+  'static',
+  filename='booking_food.js'
+) }}"></script>
 
 {% endblock %}
