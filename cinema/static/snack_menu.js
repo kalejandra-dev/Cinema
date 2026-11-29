@@ -1,62 +1,82 @@
-// Snacks menu in the booking: "− n +" buttons for every product.
-// Updates the number of items and the snacks total while choosing, highlights
-// the chosen products, and warns if the deals include more tickets than seats.
+
+// Interactive snack menu.
+//
+// Clicking a price adds one item.
+// Only the menu total changes visually.
+//
+// Prices and quantities are submitted to Flask.
+// Flask independently calculates the final booking price.
+
 document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("booking-snacks-form");
     if (!form) return;
 
-    const MAX = 10;
-    const seats = parseInt(form.dataset.seats, 10);
-    const inputs = form.querySelectorAll(".qty-input");
-    const countText = document.getElementById("snack-count");
+    const MAX_QUANTITY = 10;
+    const seats = Number(form.dataset.seats);
+
     const totalText = document.getElementById("snack-total");
-    const warning = document.getElementById("snack-warning");
-    const submitButton = document.getElementById("snack-submit");
+
+    const inputs = Array.from(
+        form.querySelectorAll("input[data-snack-qty]")
+    );
+
+    const inputByName = new Map(
+        inputs.map(input => [input.name, input])
+    );
 
     function quantity(input) {
-        const value = parseInt(input.value, 10);
-        return Number.isNaN(value) ? 0 : Math.min(Math.max(value, 0), MAX);
+        const value = Number.parseInt(input.value, 10);
+
+        if (!Number.isFinite(value)) return 0;
+
+        return Math.max(0, Math.min(value, MAX_QUANTITY));
     }
 
-    function update() {
-        let items = 0;
-        let total = 0;
+    function includedTickets() {
         let tickets = 0;
-        inputs.forEach((input) => {
-            const n = quantity(input);
-            items += n;
-            total += n * parseFloat(input.dataset.price);
-            tickets += n * parseInt(input.dataset.tickets || "0", 10);
-            // highlight the product while it has some quantity
-            input.closest("[data-choice]").classList.toggle("is-selected", n > 0);
+
+        inputs.forEach(input => {
+            tickets += quantity(input) *
+                Number(input.dataset.tickets || 0);
         });
 
-        countText.textContent = items;
-        totalText.textContent = `€${total.toFixed(2)}`;
-
-        const tooManyTickets = tickets > seats;
-        warning.hidden = !tooManyTickets;
-        warning.textContent = `Your deals include ${tickets} tickets, but you chose ${seats} seat${seats === 1 ? "" : "s"}.`;
-        submitButton.disabled = tooManyTickets;
+        return tickets;
     }
 
-    form.querySelectorAll("[data-stepper]").forEach((stepper) => {
-        const input = stepper.querySelector(".qty-input");
-        stepper.querySelectorAll("[data-step]").forEach((button) => {
-            button.addEventListener("click", () => {
-                input.value = Math.min(Math.max(quantity(input) + Number(button.dataset.step), 0), MAX);
-                update();
-            });
+    function updateTotal() {
+        let cents = 0;
+
+        inputs.forEach(input => {
+            const priceCents = Number(input.dataset.priceCents);
+            cents += quantity(input) * priceCents;
+        });
+
+        totalText.textContent = `€${(cents / 100).toFixed(2)}`;
+    }
+
+    form.querySelectorAll("[data-add-snack]").forEach(button => {
+        button.addEventListener("click", () => {
+            const input = inputByName.get(button.dataset.addSnack);
+
+            if (!input) return;
+
+            const currentQuantity = quantity(input);
+
+            // Maximum 10 of any individual product.
+            if (currentQuantity >= MAX_QUANTITY) return;
+
+            const ticketsInItem = Number(input.dataset.tickets || 0);
+
+            // Ticket-inclusive deals cannot exceed selected seats.
+            if (includedTickets() + ticketsInItem > seats) return;
+
+            input.value = currentQuantity + 1;
+
+            // The ONLY visible update.
+            updateTotal();
         });
     });
 
-    // Typing a number directly also works
-    form.addEventListener("input", update);
-    form.addEventListener("change", (event) => {
-        if (event.target.classList.contains("qty-input")) {
-            event.target.value = quantity(event.target);
-            update();
-        }
-    });
-    update();
+    // Restore the subtotal when editing an existing order.
+    updateTotal();
 });
