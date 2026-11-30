@@ -25,7 +25,7 @@ SCREENS = [(f"Screen {number}", 100) for number in range(1, 7)]
 
 # Ticket price per day of the week: 0 = Monday ... 6 = Sunday
 TICKET_PRICES = {
-    0: Decimal("7.00"),   # Monday
+    0: Decimal("5.00"),   # Monday
     1: Decimal("7.00"),   # Tuesday
     2: Decimal("5.00"),   # Wednesday: "día del espectador"
     3: Decimal("7.00"),   # Thursday
@@ -117,7 +117,8 @@ DEMO_FOOD = [
 ]
 
 # Packages: (name, tickets, price, image, [(food name, quantity), ...])
-# 0 tickets = combo (only food, cheaper together). 1 or more = deal (price includes the tickets).
+# 0 tickets = combo (only food). 1 or more = deal: the price is only its food, the
+# tickets are added at the ticket price of the showtime's day (main.package_price_for).
 DEMO_PACKAGES = [
     ("Popcorn Combo - Small", 0, "5.00", "popcombo.png",
      [("Popcorn - Small", 1), ("Drink - Small", 1)]),
@@ -129,9 +130,9 @@ DEMO_PACKAGES = [
      [("Nachos - 2 Sauces", 1), ("Drink - Medium", 1)]),
     ("Hot Dog Combo", 0, "4.00", "hotcombo.png",
      [("Hot Dog - Classic", 1), ("Drink - Medium", 1)]),
-    ("Duo Deal", 2, "22.00", "Duo.png",
+    ("Duo Deal", 2, "12.00", "Duo.png",
      [("Popcorn - Large", 1), ("Drink - Medium", 2), ("Snickers", 2)]),
-    ("Family Deal", 4, "49.00", "family.png",
+    ("Family Deal", 4, "26.00", "family.png",
      [("Popcorn - Large", 2), ("Drink - Medium", 4), ("Haribo", 2), ("Snickers", 2)]),
 ]
 
