@@ -39,38 +39,6 @@ Choose Snacks · {{ showtime.movie.title }}
 
 <div class="snacks-page booking-snacks-page">
 
-  <style>
-    /*
-      Make clickable prices visually identical to
-      ordinary menu prices.
-
-      No animations, counters or selection effects.
-    */
-
-    .booking-snacks-page .snack-price-button {
-      all: unset;
-      display: inline;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-      transition: none;
-    }
-
-    .booking-snacks-page .snack-price-button:hover,
-    .booking-snacks-page .snack-price-button:active {
-      color: inherit;
-      background: transparent;
-      box-shadow: none;
-      transform: none;
-    }
-
-    .booking-snacks-page .snack-price-button:focus-visible {
-      outline: 2px solid currentColor;
-      outline-offset: 3px;
-    }
-  </style>
-
-
   <form
     id="booking-snacks-form"
     method="post"
@@ -118,12 +86,18 @@ Choose Snacks · {{ showtime.movie.title }}
 
       <div>
 
+        <span class="snacks-cart-count">
+          <strong id="snack-count">0</strong> item(s)
+        </span>
+
         <span class="snacks-cart-total">
 
           Menu total:
           <strong id="snack-total">€0.00</strong>
 
         </span>
+
+        <p class="warning" id="snack-warning" hidden></p>
 
       </div>
 
@@ -139,7 +113,7 @@ Choose Snacks · {{ showtime.movie.title }}
     </div>
 
 
-    <p class="meta" style="text-align: right; padding: 8px 0;">
+    <p class="meta snacks-deals-note">
       Ticket deals require enough selected seats.
     </p>
 

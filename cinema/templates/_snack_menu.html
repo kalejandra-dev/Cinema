@@ -21,28 +21,31 @@
 
       {% if interactive %}
 
-        <button
-          type="button"
-          class="snack-price-button"
-          data-add-snack="{{ prefix }}_{{ thing.id }}"
-          aria-label="Add one {{ thing.name }}"
-        >
-          €{{ "%.2f" | format(price) }}
-        </button>
+        €{{ "%.2f" | format(price) }}
 
         {% set saved = (
           cart['packages'] if prefix == 'package'
           else cart['food']
         ) %}
 
-        <input
-          type="hidden"
-          name="{{ prefix }}_{{ thing.id }}"
-          value="{{ saved.get(thing.id | string, 0) }}"
-          data-snack-qty
-          data-price-cents="{{ (price * 100) | int }}"
-          data-tickets="{{ tickets }}"
-        >
+        <div class="qty-stepper" data-stepper>
+          <button type="button" class="qty-btn" data-step="-1"
+                  aria-label="Remove one {{ thing.name }}">&minus;</button>
+          <input
+            type="number"
+            class="qty-input"
+            name="{{ prefix }}_{{ thing.id }}"
+            value="{{ saved.get(thing.id | string, 0) }}"
+            min="0"
+            max="10"
+            aria-label="Quantity of {{ thing.name }}"
+            data-snack-qty
+            data-price-cents="{{ (price * 100) | int }}"
+            data-tickets="{{ tickets }}"
+          >
+          <button type="button" class="qty-btn" data-step="1"
+                  aria-label="Add one {{ thing.name }}">+</button>
+        </div>
 
       {% else %}
 

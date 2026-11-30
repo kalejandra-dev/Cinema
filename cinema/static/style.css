@@ -3280,11 +3280,13 @@ label.checkbox { display: flex; align-items: center; gap: .6rem; color: var(--te
 
 .qty-stepper {
 
-  display: inline-flex;
+  display: flex;
+
+  width: fit-content;
 
   align-items: center;
 
-  margin-top: .6rem;
+  margin-top: .8rem auto 0;
 
   border: 1px solid #d4d4d8;
 
@@ -3366,9 +3368,9 @@ label.checkbox { display: flex; align-items: center; gap: .6rem; color: var(--te
 
 /* Product with some quantity chosen */
 
-[data-choice].is-selected { background: rgba(237, 56, 76, .08); }
+.booking-snacks-page .is-selected { background: #fdeef0; }
 
-[data-choice].is-selected .qty-stepper { border-color: var(--accent); }
+.booking-snacks-page .is-selected .qty-stepper { border-color: var(--accent); }
 
 .snacks-sold-out { color: #9a9aa3; font-size: 1.3rem; }
 
@@ -3655,3 +3657,6 @@ label.checkbox { display: flex; align-items: center; gap: .6rem; color: var(--te
     .movie-credits { grid-template-columns: 1fr; gap: 1rem; }
     .movie-detail-cinematic .movie-poster-trailer { max-width: 300px; }
 }
+
+/* Booking snacks: note under the cart bar */
+.snacks-deals-note { text-align: right; padding: 8px 0; }
