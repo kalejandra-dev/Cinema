@@ -240,14 +240,38 @@ def coming_soon():
     return render_template("main/coming_soon.html", movies=movies)
 
 
+
 @bp.route("/snacks")
 def snacks():
-    """Public snacks menu (prices only, booking happens in booking_snacks)."""
+    """Public snacks menu with starting prices for ticket deals"""
     food = db.session.scalars(db.select(FoodItem)).all()
     packages = db.session.scalars(db.select(Package)).all()
+
     sections, combos, deals = snack_menu(food, packages)
-    return render_template("main/snacks.html",
-                           sections=sections, combos=combos, deals=deals)
+
+    # Finding the cheapest ticket price configured in the database, which is 5 euros on monday and wednesday
+    ticket_prices = db.session.scalars(
+        db.select(TicketPrice.price)
+    ).all()
+
+    if not ticket_prices:
+        abort(503, description="Ticket prices are not configured.")
+
+    lowest_ticket_price = min(ticket_prices)
+
+    # Starting deal price = food component + included tickets
+    starting_deal_prices = {
+        deal.id: package_price_for(deal, lowest_ticket_price)
+        for deal in deals
+    }
+
+    return render_template(
+        "main/snacks.html",
+        sections=sections,
+        combos=combos,
+        deals=deals,
+        starting_deal_prices=starting_deal_prices,
+    )
 
 
 @bp.route("/food/<int:food_id>/image")
