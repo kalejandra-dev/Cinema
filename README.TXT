@@ -47,7 +47,6 @@ Haoqi Duye
 
 ADDITIONAL FUNCTIONALITY
 ------------------------
-(Beyond the basic requirements of the statement.)
 
 - Ticket price depends on the day of the week: Monday and Wednesday 5 EUR;
   Tuesday, Thursday and Friday 7 EUR; Saturday and Sunday 11 EUR.
@@ -100,11 +99,14 @@ See README.md (setup, .env, database commands and routes).
 USE OF AI
 ---------
 Haoqi Duye used an AI coding assistant (Claude Code) to:
+  - set up the first Flask back end: routes, templates, static files and the
+    connection between mainpage.py and the SQLAlchemy models (model.py);
+  - document in the README how to start the app and create the admin user
+    and the ticket prices;
   - help with Git (pull, branches, merges, pull requests);
   - write and test the confirmation email, the sign up and showtime
     validation, and the fixes listed above;
   - set up the local environment and update the lab MariaDB;
-  - write the README.md documentation and this file.
 All the changes were reviewed, tested and merged through pull requests by the
 team.
 
