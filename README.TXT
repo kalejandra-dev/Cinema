@@ -99,10 +99,8 @@ See README.md (setup, .env, database commands and routes).
 USE OF AI
 ---------
 Haoqi Duye used an AI coding assistant (Claude Code) to:
-  - set up the first Flask back end: routes, templates, static files and the
+  - help set up the first Flask back end: routes, templates, static files and the
     connection between mainpage.py and the SQLAlchemy models (model.py);
-  - document in the README how to start the app and create the admin user
-    and the ticket prices;
   - help with Git (pull, branches, merges, pull requests);
   - write and test the confirmation email, the sign up and showtime
     validation, and the fixes listed above;
