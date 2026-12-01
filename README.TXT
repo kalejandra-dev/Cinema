@@ -48,35 +48,50 @@ Haoqi Duye
 ADDITIONAL FUNCTIONALITY
 ------------------------
 
-- Ticket price depends on the day of the week: Monday and Wednesday 5 EUR;
-  Tuesday, Thursday and Friday 7 EUR; Saturday and Sunday 11 EUR.
-- Packages:
-  - Combos (0 tickets): food sold together at one price.
-  - Deals (1 or more tickets): food price plus the tickets at the price of
-    the showtime's day. A deal can't include more tickets than the seats chosen.
-- "Coming soon" page: movies with a future release date; their showtimes can
+Asynchronous JavaScript (fetch)
+- Seat map: customers choose their exact seats (seat selection is not
+  mandatory). Every few seconds it asks the server which seats are taken, so
+  seats booked by other people turn grey without reloading the page.
+- Movie page: showtimes are grouped in day tabs (Today, Tomorrow...). Changing
+  the day loads its showtimes with fetch, without reloading, and shows the
+  seats left in each one.
+- Staff "Manage showtimes": movie search that suggests movies while typing.
+
+Interactive booking
+- Snacks menu in the booking with "- n +" quantity controls, live totals, and
+  a check that deals don't include more tickets than the seats chosen.
+
+More complex pricing
+- Two kinds of packages: combos (food only, no tickets) and deals (food and
+  tickets). The price of a deal changes with the day of the showtime: its food
+  price plus its tickets at that day's ticket price.
+
+Extra pages for customers
+- "Coming soon": movies with a future release date. Their showtimes can
   already be booked (pre-sale).
-- "What's On Today" page: today's showtimes that have not started yet.
-- Public snacks menu page, grouped by category (drinks, popcorn, nachos,
-  hot dogs, sweets), with images.
-- Movie page with trailer (YouTube), director, cast and up to 3 stills.
-  Showtimes are shown in day tabs that load with fetch, with the seats left.
-- Seat map that refreshes the taken seats every few seconds (fetch), so seats
-  booked by other people turn grey without reloading the page.
-- Confirmation email after each booking (SMTP, configured in .env). Without an
-  email server the email is printed in the terminal.
-- "My bookings": upcoming bookings first, then past ones.
-- Prices paid are saved with each booking, so later price changes don't
-  change old bookings.
-- Staff:
-  - Edit movies; upload posters and stills (stored in the database).
-  - Showtimes: filter by day and screen, pages, movie search. Showtimes can't
-    be in the past or overlap another one in the same screen.
-  - Food: category, size/detail and image; mark as sold out.
-  - Packages: hide or show them.
-- Security: CSRF protection in every form; sign up needs a valid email and a
-  password of at least 8 characters; only customers can book, only staff can
-  use the "Manage" pages.
+- "What's On Today": today's showtimes that have not started yet.
+- Public snacks menu, grouped by category (drinks, popcorn, nachos, hot dogs,
+  sweets), with an image for every product: a wider selection of food than
+  popcorn and drinks.
+- Movie page with a YouTube trailer and up to 3 stills.
+
+Confirmation email
+- After each booking the customer receives an email with the movie, date,
+  screen, seats, packages, food and total (SMTP, configured in .env).
+
+Extra management for staff
+- Edit and delete movies (not mandatory), with release date, trailer and
+  stills stored in the database.
+- Delete showtimes (not mandatory). The showtime list can be filtered by day
+  and screen and is split in pages. New showtimes can't be in the past or
+  overlap another showtime in the same screen.
+- Food: category, size/detail and image; mark items as sold out without
+  deleting them.
+- Packages: hide them without deleting them.
+
+Visual design
+- Own visual identity (Cinema Paradiso logo and fonts), home page carousel,
+  and cards that fade in when they scroll into view.
 
 
 TEST USERS (lab MariaDB)
