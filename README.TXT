@@ -123,5 +123,21 @@ Haoqi Duye used an AI coding assistant (Claude Code) to:
 All the changes were reviewed, tested and merged through pull requests by the
 team.
 
+Kelly Alejandra Hernandez used an AI assistant (Claude) to:
+  - plan the project structure and write the first README and coordination notes for the team;
+  - help with the templates and the CSS (visual design and animations);
+  - help build the seat map;
+  - help add the fetch features (showtimes by day and live seat map);
+  - help turn the snacks menu into a data-driven menu (categories, images, combos and
+    deals) with quantity controls, and write the seed-demo command and the SQL
+    to update the lab MariaDB without losing data;
+  - help fix the problems found
+    (hardcoded data, inline CSS and JavaScript, unused files);
+  - help with Git (branches, merges, conflicts) and with errors in the local
+    environment.
+All the changes were reviewed, tested and merged through pull requests by the
+team.
+
 [COMPLETE: use of AI by Martin Georgiev Petrov]
-[COMPLETE: use of AI by Kelly Alejandra Hernandez]
+
+
