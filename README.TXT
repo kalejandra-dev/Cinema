@@ -131,12 +131,27 @@ Kelly Alejandra Hernandez used an AI assistant (Claude) to:
   - help turn the snacks menu into a data-driven menu (categories, images, combos and
     deals) with quantity controls, and write the seed-demo command and the SQL
     to update the lab MariaDB without losing data;
-  - help fix the problems found;
+  - help fix the problems found
+    (hardcoded data, inline CSS and JavaScript, unused files);
   - help with Git (branches, merges, conflicts) and with errors in the local
     environment.
 All the changes were reviewed, tested and merged through pull requests by the
 team.
 
-[COMPLETE: use of AI by Martin Georgiev Petrov]
+Martin used ChatGPT to assist with:
 
+-Understanding Flask, SQLAlchemy, Jinja2, and JavaScript concepts.
 
+-Debugging errors and troubleshooting application issues, many caused by human error
+
+-Reviewing and improving Python, HTML, JavaScript code, primarily the CSS
+
+-Assisting with MariaDB integration, especially with the posters and videos
+
+-Implementing and refining application features, like the carrousels that are everywhere
+
+-Supporting Git workflows, deployment, and testing (first time working with git)
+
+-Improving project documentation and code organization
+All the changes were reviewed, tested and merged through pull requests by the
+team.
