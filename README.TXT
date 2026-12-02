@@ -131,8 +131,7 @@ Kelly Alejandra Hernandez used an AI assistant (Claude) to:
   - help turn the snacks menu into a data-driven menu (categories, images, combos and
     deals) with quantity controls, and write the seed-demo command and the SQL
     to update the lab MariaDB without losing data;
-  - help fix the problems found
-    (hardcoded data, inline CSS and JavaScript, unused files);
+  - help fix the problems found;
   - help with Git (branches, merges, conflicts) and with errors in the local
     environment.
 All the changes were reviewed, tested and merged through pull requests by the
